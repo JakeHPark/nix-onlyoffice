@@ -8,7 +8,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   version = "1.0";
 
   src = fetchFromGitHub {
-    owner = "pjobson";
+    owner = "JakeHPark";
     repo = "Microsoft-365-Fonts";
     rev = "7c8579f74169d08ddcbc0420f7ce74acccf172c2";
     hash = "sha256-D4wGWex6e9eyyHCfDj/7C8Gfc66jV7NLy3JWLFQVBpg=";
