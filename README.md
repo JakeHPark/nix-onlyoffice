@@ -14,26 +14,14 @@ OnlyOffice is better than LibreOffice for Microsoft compatibility, and it also h
 }
 ```
 
-Then apply the overlay:
+Add the module and the Microsoft fonts overlay to your `nixosSystem` configuration:
 
 ```nix
-{ inputs, ... }: {
-  # ...
-  (
-    { ... }:
-    {
-      nixpkgs.overlays = [
-        inputs.nix-onlyoffice.overlays.default
-        # ...
-      ];
-    }
-  )
-
+modules = [
   ./configuration.nix
-
   inputs.nix-onlyoffice.nixosModules.onlyoffice
-  # ...
-}
+  { nixpkgs.overlays = [ inputs.nix-onlyoffice.overlays.default ]; }
+];
 ```
 
 Then in your `configuration.nix`:
@@ -49,11 +37,22 @@ fonts.packages = with pkgs; [
 ];
 ```
 
-Without `microsoft-fonts`, a lot of symbols and text won't display properly. The other default options are:
+Without `microsoft-fonts`, some symbols and text may display incorrectly.
+
+## Upstream module and font handling
+
+NixOS 26.11 includes a `programs.onlyoffice` module for Desktop Editors. When the upstream module is available, it handles package installation. This repo adds MIME defaults, GStreamer support, and optional home-directory font copying under the same `programs.onlyoffice` namespace. On older nixpkgs, this repo also declares `enable` and `package` and installs the package itself. `package` requires a package value on both paths.
+
+- **Upstream `extraFontPackages`** defaults to `fonts.packages`. The package copies these fonts into a Nix store output at build time and exposes them only inside OnlyOffice's FHS environment. Fonts already installed through `fonts.packages` are independently available system-wide. Nix reuses the build output when it is already available. [Upstream module](https://github.com/NixOS/nixpkgs/blob/master/nixos/modules/programs/onlyoffice.nix) · [Upstream font packaging](https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/on/onlyoffice-desktopeditors/package.nix)
+- **This repo's `copyFonts`** copies fonts into `~/.local/share/fonts/nix-onlyoffice` during user activation. With this older, cruder implementation, other applications run by the same user can use the copied fonts through Fontconfig, which is either an advantage or a disadvantage depending on your use case. A `.hash` file records a hash of the font package paths so subsequent activations can skip copying when those paths are unchanged. Copying is enabled by default when the upstream module is unavailable. With upstream present, set `programs.onlyoffice.copyFonts.enable = true` to opt in. You can also set `programs.onlyoffice.extraFontPackages = [ ]` to skip bundling your system fonts while using the home-directory copy.
+- Both my older `copyFonts` and the upstream `extraFontPackages` can be enabled simultaneously, since they use different mechanisms.
+
+## Additional options
+
+The module uses these defaults, with `copyFonts.enable` defaulting according to upstream availability:
 
 ```nix
 programs.onlyoffice = {
-  # This can be set to `null` to not install any package.
   package = pkgs.onlyoffice-desktopeditors;
 
   # Whether to set OnlyOffice as the default application for supported office document MIME types.
@@ -70,13 +69,12 @@ programs.onlyoffice = {
       gst-plugins-bad
       gst-plugins-ugly
       gst-libav
-      gst-vaapi
-    ];
+    ] ++ pkgs.lib.optional (pkgs.lib.versionOlder gstreamer.version "1.28") gst-vaapi;
   };
 
   copyFonts = {
-    # Whether to copy configured fonts into `~/.local/share/fonts`.
-    enable = true;
+    # Set to true to copy fonts on activation even when the upstream module is available.
+    # enable = true;
 
     # The font packages to copy. If `null`, it refers to `config.fonts.packages`.
     fontPackages = null;
@@ -87,7 +85,7 @@ programs.onlyoffice = {
 };
 ```
 
-In particular, the GStreamer plugins are [necessary](http://wiki.nixos.org/wiki/GStreamer#Troubleshooting) for integrated video playing, and the font copying is [necessary](https://github.com/NixOS/nixpkgs/issues/373521#issuecomment-2588283507) for OnlyOffice to recognise them at all.
+OnlyOffice uses the [GStreamer plugins](https://wiki.nixos.org/wiki/GStreamer#Troubleshooting) for integrated video playback.
 
 If you have [Nix Home Utils](https://github.com/JakeHPark/nix-home-utils), you can also conveniently set:
 

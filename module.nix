@@ -1,12 +1,14 @@
 {
   config,
   lib,
+  modulesPath,
   pkgs,
   ...
 }:
 
 let
   cfg = config.programs.onlyoffice;
+  hasUpstreamModule = builtins.pathExists (modulesPath + "/programs/onlyoffice.nix");
 
   fontPackages =
     if cfg.copyFonts.fontPackages == null then
@@ -31,90 +33,86 @@ let
   ];
 in
 {
-  options.programs.onlyoffice = {
-    enable = lib.mkEnableOption "Get OnlyOffice working with Nix.";
-
-    package = lib.mkOption {
-      type = lib.types.nullOr lib.types.package;
-      default = pkgs.onlyoffice-desktopeditors;
-      defaultText = lib.literalExpression "pkgs.onlyoffice-desktopeditors";
-      example = lib.literalExpression "null";
-      description = ''
-        OnlyOffice package to install, or null to not install any package.
-      '';
-    };
-
-    defaultApplications = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = "Whether to set OnlyOffice as the default application for supported office document MIME types.";
-    };
-
-    gstreamer = {
-      enable = lib.mkOption {
+  options.programs.onlyoffice =
+    lib.optionalAttrs (!hasUpstreamModule) {
+      enable = lib.mkEnableOption "ONLYOFFICE Desktop Editors";
+      package = lib.mkPackageOption pkgs "onlyoffice-desktopeditors" { };
+    }
+    // {
+      defaultApplications = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Whether to install GStreamer plugins and expose GST_PLUGIN_SYSTEM_PATH_1_0.";
+        description = "Whether to set OnlyOffice as the default application for supported office document MIME types.";
       };
 
-      plugins = lib.mkOption {
-        type = lib.types.listOf lib.types.package;
-        default = with pkgs.gst_all_1; [
-          gstreamer
-          gst-plugins-base
-          gst-plugins-good
-          gst-plugins-bad
-          gst-plugins-ugly
-          gst-libav
-          gst-vaapi
-        ];
-        defaultText = lib.literalExpression ''
-          with pkgs.gst_all_1; [
-            gstreamer
-            gst-plugins-base
-            gst-plugins-good
-            gst-plugins-bad
-            gst-plugins-ugly
-            gst-libav
-            gst-vaapi
-          ]
-        '';
-        description = "GStreamer plugins exposed globally.";
+      gstreamer = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Whether to install GStreamer plugins and expose GST_PLUGIN_SYSTEM_PATH_1_0.";
+        };
+
+        plugins = lib.mkOption {
+          type = lib.types.listOf lib.types.package;
+          default =
+            with pkgs.gst_all_1;
+            [
+              gstreamer
+              gst-plugins-base
+              gst-plugins-good
+              gst-plugins-bad
+              gst-plugins-ugly
+              gst-libav
+            ]
+            ++ lib.optional (lib.versionOlder gstreamer.version "1.28") gst-vaapi;
+          defaultText = lib.literalExpression ''
+            with pkgs.gst_all_1; [
+              gstreamer
+              gst-plugins-base
+              gst-plugins-good
+              gst-plugins-bad
+              gst-plugins-ugly
+              gst-libav
+            ] ++ lib.optional (lib.versionOlder gstreamer.version "1.28") gst-vaapi
+          '';
+          description = "GStreamer plugins exposed globally.";
+        };
+      };
+
+      copyFonts = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = !hasUpstreamModule;
+          defaultText = lib.literalMD "`true` when the upstream OnlyOffice module is unavailable";
+          description = "Whether to copy configured fonts into ~/.local/share/fonts for OnlyOffice.";
+        };
+
+        fontPackages = lib.mkOption {
+          type = lib.types.nullOr (lib.types.listOf lib.types.package);
+          default = null;
+          description = ''
+            Font packages to copy. If null, uses config.fonts.packages from the host system.
+          '';
+        };
+
+        relativeTargetDir = lib.mkOption {
+          type = lib.types.str;
+          default = ".local/share/fonts/nix-onlyoffice";
+          description = "Target directory relative to the user's home directory.";
+        };
       };
     };
-
-    copyFonts = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Whether to copy configured fonts into ~/.local/share/fonts for OnlyOffice.";
-      };
-
-      fontPackages = lib.mkOption {
-        type = lib.types.nullOr (lib.types.listOf lib.types.package);
-        default = null;
-        description = ''
-          Font packages to copy. If null, uses config.fonts.packages from the host system.
-        '';
-      };
-
-      relativeTargetDir = lib.mkOption {
-        type = lib.types.str;
-        default = ".local/share/fonts/nix-onlyoffice";
-        description = "Target directory relative to the user's home directory.";
-      };
-    };
-  };
 
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
-      {
-        environment.systemPackages = lib.optional (cfg.package != null) cfg.package;
-      }
+      (lib.optionalAttrs (!hasUpstreamModule) {
+        environment.systemPackages = [ cfg.package ];
+      })
 
       (lib.mkIf cfg.defaultApplications {
-        xdg.mime.defaultApplications =
-          lib.genAttrs mimeTypes (_: lib.mkDefault [ "onlyoffice-desktopeditors.desktop" ]);
+        xdg.mime.defaultApplications = lib.genAttrs mimeTypes (
+          _: lib.mkDefault [ "onlyoffice-desktopeditors.desktop" ]
+        );
       })
 
       (lib.mkIf cfg.gstreamer.enable {
