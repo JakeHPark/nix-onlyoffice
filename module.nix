@@ -10,6 +10,33 @@ let
   cfg = config.programs.onlyoffice;
   hasUpstreamModule = builtins.pathExists (modulesPath + "/programs/onlyoffice.nix");
 
+  wrapWithPortal =
+    package:
+    pkgs.symlinkJoin {
+      name = "${package.name}-with-portal";
+      paths = [ package ];
+      meta = package.meta or { };
+      nativeBuildInputs = [ pkgs.makeWrapper ];
+
+      postBuild = ''
+        launcher="$out/bin/onlyoffice-desktopeditors"
+        rm "$launcher"
+        makeWrapper "${package}/bin/onlyoffice-desktopeditors" "$launcher" \
+          --set NIXOS_XDG_OPEN_USE_PORTAL 1
+
+        desktopFile=share/applications/onlyoffice-desktopeditors.desktop
+        if [ -f "${package}/$desktopFile" ]; then
+          rm "$out/$desktopFile"
+          substitute "${package}/$desktopFile" "$out/$desktopFile" \
+            --replace-quiet "${package}/bin/onlyoffice-desktopeditors" "$launcher"
+        fi
+      '';
+    }
+    // lib.optionalAttrs (package ? override) {
+      # The upstream module overrides the package to add fonts before installing it.
+      override = args: wrapWithPortal (package.override args);
+    };
+
   fontPackages =
     if cfg.copyFonts.fontPackages == null then
       config.fonts.packages or [ ]
@@ -36,9 +63,25 @@ in
   options.programs.onlyoffice =
     lib.optionalAttrs (!hasUpstreamModule) {
       enable = lib.mkEnableOption "ONLYOFFICE Desktop Editors";
-      package = lib.mkPackageOption pkgs "onlyoffice-desktopeditors" { };
     }
     // {
+      package =
+        (
+          if hasUpstreamModule then
+            lib.mkOption { }
+          else
+            lib.mkPackageOption pkgs "onlyoffice-desktopeditors" { }
+        )
+        // {
+          apply = package: if cfg.enable && cfg.xdgOpenUsePortal then wrapWithPortal package else package;
+        };
+
+      xdgOpenUsePortal = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether to set NIXOS_XDG_OPEN_USE_PORTAL=1 for OnlyOffice to open links through the XDG desktop portal.";
+      };
+
       defaultApplications = lib.mkOption {
         type = lib.types.bool;
         default = true;

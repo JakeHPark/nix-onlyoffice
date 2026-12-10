@@ -58,6 +58,9 @@ programs.onlyoffice = {
   # Whether to set OnlyOffice as the default application for supported office document MIME types.
   defaultApplications = true;
 
+  # Set `NIXOS_XDG_OPEN_USE_PORTAL=1` for OnlyOffice to open links through the desktop portal.
+  xdgOpenUsePortal = true;
+
   gstreamer = {
     # Whether to install GStreamer plugins and expose `GST_PLUGIN_SYSTEM_PATH_1_0`.
     enable = true;
@@ -85,7 +88,34 @@ programs.onlyoffice = {
 };
 ```
 
-OnlyOffice uses the [GStreamer plugins](https://wiki.nixos.org/wiki/GStreamer#Troubleshooting) for integrated video playback.
+OnlyOffice uses the [GStreamer plugins](https://wiki.nixos.org/wiki/GStreamer#Troubleshooting) for integrated video playback. `xdgOpenUsePortal` fixes [NixOS/nixpkgs#160923](https://github.com/NixOS/nixpkgs/issues/160923), which can cause links to open in the wrong application. You may also have to set the proper associations:
+
+```nix
+ environment.variables.BROWSER = "firefox";
+
+xdg.mime.defaultApplications =
+  let
+    internet = [ "firefox.desktop" ];
+
+    forEach =
+      types: apps:
+      builtins.listToAttrs (
+        map (type: {
+          name = type;
+          value = apps;
+        }) types
+      );
+  in
+  forEach [
+    # For some reason, `xdg-open` ignores `$BROWSER`, so we have to set this instead.
+    "x-scheme-handler/http"
+    "x-scheme-handler/https"
+    "x-scheme-handler/about"
+    "x-scheme-handler/unknown"
+    "text/html"
+    "application/xhtml+xml"
+  ] internet;
+```
 
 If you have [Nix Home Utils](https://github.com/JakeHPark/nix-home-utils), you can also conveniently set:
 
