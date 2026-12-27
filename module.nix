@@ -76,6 +76,12 @@ in
           apply = package: if cfg.enable && cfg.xdgOpenUsePortal then wrapWithPortal package else package;
         };
 
+      installMicrosoftFonts = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether to install the Microsoft font package system-wide when OnlyOffice is enabled.";
+      };
+
       xdgOpenUsePortal = lib.mkOption {
         type = lib.types.bool;
         default = true;
@@ -150,6 +156,10 @@ in
     lib.mkMerge [
       (lib.optionalAttrs (!hasUpstreamModule) {
         environment.systemPackages = [ cfg.package ];
+      })
+
+      (lib.mkIf cfg.installMicrosoftFonts {
+        fonts.packages = [ (pkgs.callPackage ./pkgs/microsoft-fonts { }) ];
       })
 
       (lib.mkIf cfg.defaultApplications {

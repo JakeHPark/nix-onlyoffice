@@ -14,34 +14,44 @@ OnlyOffice is better than LibreOffice for Microsoft compatibility, and it also h
 }
 ```
 
-Add the module and the Microsoft fonts overlay to your `nixosSystem` configuration:
+Add the module to your `nixosSystem` configuration:
 
 ```nix
 modules = [
   ./configuration.nix
-  inputs.nix-onlyoffice.nixosModules.onlyoffice
-  { nixpkgs.overlays = [ inputs.nix-onlyoffice.overlays.default ]; }
+  inputs.nix-onlyoffice.nixosModules.default
 ];
 ```
 
-Then in your `configuration.nix`:
+Then enable OnlyOffice in your `configuration.nix`:
 
 ```nix
 programs.onlyoffice.enable = true;
-
-fonts.packages = with pkgs; [
-  # nix-onlyoffice comes with Microsoft fonts like Wingdings.
-  # This renders `corefonts` and `vista-fonts` redundant.
-  microsoft-fonts
-  # ...
-];
 ```
 
-Without `microsoft-fonts`, some symbols and text may display incorrectly.
+The module installs `microsoft-fonts` system-wide when OnlyOffice is enabled.
+These fonts include Wingdings and help display Microsoft Office documents
+correctly. The package is unfree, so if your configuration restricts unfree
+packages, allow `microsoft-fonts` in your existing `allowUnfreePredicate` or set
+`programs.onlyoffice.installMicrosoftFonts = false` to opt out.
+
+### Migrating from the old module and overlay
+
+Replace `nixosModules.onlyoffice` with `nixosModules.default`. If you used the
+overlay just to install Microsoft fonts with OnlyOffice, remove the old
+`overlays.default` entry and the manual `microsoft-fonts` entry in
+`fonts.packages`. The top-level `overlay` alias has also been removed.
+
+To use the font package independently, apply the named overlay explicitly:
+
+```nix
+nixpkgs.overlays = [ inputs.nix-onlyoffice.overlays.microsoft-fonts ];
+fonts.packages = [ pkgs.microsoft-fonts ];
+```
 
 ## Upstream module and font handling
 
-NixOS 26.11 includes a `programs.onlyoffice` module for Desktop Editors. When the upstream module is available, it handles package installation. This repo adds MIME defaults, GStreamer support, and optional home-directory font copying under the same `programs.onlyoffice` namespace. On older nixpkgs, this repo also declares `enable` and `package` and installs the package itself. `package` requires a package value on both paths.
+NixOS 26.11 includes a `programs.onlyoffice` module for Desktop Editors. When the upstream module is available, it handles package installation. This repo adds system-wide Microsoft fonts, MIME defaults, GStreamer support, and optional home-directory font copying under the same `programs.onlyoffice` namespace. On older nixpkgs, this repo also declares `enable` and `package` and installs the package itself. `package` requires a package value on both paths.
 
 - **Upstream `extraFontPackages`** defaults to `fonts.packages`. The package copies these fonts into a Nix store output at build time and exposes them only inside OnlyOffice's FHS environment. Fonts already installed through `fonts.packages` are independently available system-wide. Nix reuses the build output when it is already available. [Upstream module](https://github.com/NixOS/nixpkgs/blob/master/nixos/modules/programs/onlyoffice.nix) · [Upstream font packaging](https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/on/onlyoffice-desktopeditors/package.nix)
 - **This repo's `copyFonts`** copies fonts into `~/.local/share/fonts/nix-onlyoffice` during user activation. With this older, cruder implementation, other applications run by the same user can use the copied fonts through Fontconfig, which is either an advantage or a disadvantage depending on your use case. A `.hash` file records a hash of the font package paths so subsequent activations can skip copying when those paths are unchanged. Copying is enabled by default when the upstream module is unavailable. With upstream present, set `programs.onlyoffice.copyFonts.enable = true` to opt in. You can also set `programs.onlyoffice.extraFontPackages = [ ]` to skip bundling your system fonts while using the home-directory copy.
@@ -54,6 +64,9 @@ The module uses these defaults, with `copyFonts.enable` defaulting according to 
 ```nix
 programs.onlyoffice = {
   package = pkgs.onlyoffice-desktopeditors;
+
+  # Install Microsoft fonts system-wide when OnlyOffice is enabled.
+  installMicrosoftFonts = true;
 
   # Whether to set OnlyOffice as the default application for supported office document MIME types.
   defaultApplications = true;
