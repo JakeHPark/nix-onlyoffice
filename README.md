@@ -47,7 +47,7 @@ fonts.packages = [ pkgs.microsoft-fonts ];
 NixOS 26.11 introduced its own `programs.onlyoffice` module for Desktop Editors. When the upstream module is available, this flake lets it handles package installation, and adds its own options on top. On older nixpkgs, this repo also declares `enable` and `package` and installs the package itself.
 
 - **Upstream `extraFontPackages`** defaults to `fonts.packages`. The package copies these fonts into a Nix store output at build time and exposes them only inside OnlyOffice's FHS environment. Fonts already installed through `fonts.packages` are independently available system-wide. Nix reuses the build output when it is already available. [Upstream module](https://github.com/NixOS/nixpkgs/blob/master/nixos/modules/programs/onlyoffice.nix) · [Upstream font packaging](https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/on/onlyoffice-desktopeditors/package.nix)
-- **This repo's `copyFonts`** copies fonts into `~/.local/share/fonts/nix-onlyoffice` during user activation. With this older, cruder implementation, other applications run by the same user can use the copied fonts through Fontconfig, which is either an advantage or a disadvantage depending on your use case. A `.hash` file records a hash of the font package paths so subsequent activations can skip copying when those paths are unchanged. Copying is enabled by default when the upstream module is unavailable. With upstream present, set `programs.onlyoffice.copyFonts.enable = true` to opt in. You can also set `programs.onlyoffice.extraFontPackages = [ ]` to skip bundling your system fonts while using the home-directory copy.
+- **This repo's `copyFonts`** copies fonts into `~/.local/share/fonts/nix-onlyoffice` during user activation. With this older, cruder implementation, other applications run by the same user can use the copied fonts through Fontconfig, which is either an advantage or a disadvantage depending on your use case. A `.hash` file records a hash of the font package paths so subsequent activations can skip copying when those paths are unchanged. Font updates are staged beside the destination and swapped in after copying succeeds. The destination must be inside your home directory and either empty or already managed by this module. Updating an existing installation requires a filesystem that supports atomic directory exchange. Copying is enabled by default when the upstream module is unavailable. With upstream present, set `programs.onlyoffice.copyFonts.enable = true` to opt in. You can also set `programs.onlyoffice.extraFontPackages = [ ]` to skip bundling your system fonts while using the home-directory copy.
 - Both my older `copyFonts` and the upstream `extraFontPackages` can be enabled simultaneously, since they use different mechanisms.
 
 ## Additional options
@@ -106,3 +106,10 @@ OnlyOffice uses the [GStreamer plugins](https://wiki.nixos.org/wiki/GStreamer#Tr
   };
 }
 ```
+
+## Tests
+
+GitHub Actions checks the legacy module on NixOS 25.11 and the upstream
+integration on NixOS unstable. The checks use fixture packages to verify
+the portal wrapper, font copying, and behavior when an activation skips a
+copy or a copy fails.

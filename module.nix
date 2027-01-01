@@ -182,33 +182,12 @@ in
         # OnlyOffice has trouble with symlinks.
         # See: https://github.com/NixOS/nixpkgs/issues/373521#issuecomment-2588283507
         system.userActivationScripts.copy-onlyoffice-fonts.text = ''
-          dst="$HOME"/${lib.escapeShellArg cfg.copyFonts.relativeTargetDir}
-          hash="$dst/.hash"
-
-          # No need to copy gigabytes every time.
-          if [ -f "$hash" ] && [ "$(< "$hash")" = "${fontHash}" ]; then
-            exit 0
-          fi
-
-          ${pkgs.coreutils}/bin/rm -rf "$dst"
-          ${pkgs.coreutils}/bin/mkdir -p "$dst"
-
-          for pkg in ${lib.escapeShellArgs (map toString fontPackages)}; do
-            [ -d "$pkg/share/fonts" ] || continue
-
-            ${pkgs.findutils}/bin/find "$pkg/share/fonts" -type f \
-              \( -iname '*.ttf' -o -iname '*.otf' -o -iname '*.ttc' -o -iname '*.otc' \) \
-              -print0 |
-              while IFS= read -r -d "" font; do
-                rel="''${font#$pkg/share/fonts/}"
-                ${pkgs.coreutils}/bin/install -Dm644 "$font" "$dst/$(${pkgs.coreutils}/bin/basename "$pkg")/$rel"
-              done
-          done
-
-          printf '%s' "${fontHash}" > "$hash"
-          ${pkgs.coreutils}/bin/chmod -R u+rwX,go+rX "$dst"
-
-          ${pkgs.fontconfig}/bin/fc-cache -f "$HOME/.local/share/fonts"
+          (
+            set -euo pipefail
+            export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.findutils pkgs.fontconfig ]}
+            set -- ${lib.escapeShellArgs ([ cfg.copyFonts.relativeTargetDir fontHash builtins.storeDir ] ++ map toString fontPackages)}
+            source ${./copy-fonts.sh}
+          )
         '';
       })
     ]

@@ -1,0 +1,28 @@
+name: NixOS module checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: nixos-unstable
+            check: upstream
+          - channel: nixos-25.11
+            check: legacy
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Run regression checks
+        run: >-
+          nix build --no-link --no-write-lock-file -L
+          --override-input nixpkgs github:NixOS/nixpkgs/${{ matrix.channel }}
+          .#checks.x86_64-linux.${{ matrix.check }}
