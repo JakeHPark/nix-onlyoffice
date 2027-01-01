@@ -3,18 +3,7 @@
 OnlyOffice is better than LibreOffice for Microsoft compatibility, and it also has a prettier interface, but there are some issues that need to be resolved before you can get it working smoothly. First, add this repository as an input to your flake:
 
 ```nix
-{
-  # ...
-  inputs = {
-    # ...
-    nix-onlyoffice = {
-      url = "github:JakeHPark/nix-onlyoffice";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    # ...
-  };
-  # ...
-}
+inputs.nix-onlyoffice.url = "github:JakeHPark/nix-onlyoffice";
 ```
 
 Add the module to your `nixosSystem` configuration:
