@@ -51,7 +51,13 @@ let
     }).config;
 
   defaults = configuration { };
-  enabledCopy = configuration { programs.onlyoffice.copyFonts.enable = true; };
+  enabledCopy = configuration {
+    programs.onlyoffice.copyFonts.enable = true;
+    system.userActivationScripts.test-after-fonts = {
+      deps = [ "copy-onlyoffice-fonts" ];
+      text = ''touch "$HOME/later-fragment-ran"'';
+    };
+  };
   unwrapped = configuration { programs.onlyoffice.xdgOpenUsePortal = false; };
 
   installed =
@@ -62,14 +68,11 @@ let
   wrappedPackage = installed defaults;
   unwrappedPackage = installed unwrapped;
 
-  activation = pkgs.writeShellScript "onlyoffice-test-activation" ''
-    set -e
-    ${enabledCopy.system.userActivationScripts.copy-onlyoffice-fonts.text}
-    touch "$HOME/later-fragment-ran"
-  '';
+  activation = pkgs.writeShellScript "onlyoffice-test-activation"
+    enabledCopy.system.userActivationScripts.script;
 in
 assert defaults.programs.onlyoffice.copyFonts.enable == !hasUpstream;
-assert (defaults.system.userActivationScripts ? copy-onlyoffice-fonts) == !hasUpstream;
+assert (lib.hasInfix "source ${../copy-fonts.sh}" defaults.system.userActivationScripts.script) == !hasUpstream;
 assert wrappedPackage.meta.mainProgram == "onlyoffice-desktopeditors";
 assert unwrappedPackage.name == "onlyoffice-fixture";
 pkgs.runCommand "nix-onlyoffice-regression-tests" { } ''

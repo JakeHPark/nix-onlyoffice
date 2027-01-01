@@ -10,6 +10,14 @@ branch=$6
 export HOME="$PWD/home"
 export XDG_CACHE_HOME="$PWD/cache"
 mkdir "$HOME"
+export FONTCONFIG_FILE="$PWD/fonts.conf"
+cat > "$FONTCONFIG_FILE" <<'XML'
+<?xml version="1.0"?>
+<fontconfig>
+  <dir prefix="xdg">fonts</dir>
+  <cachedir prefix="xdg">fontconfig</cachedir>
+</fontconfig>
+XML
 
 launcher=bin/onlyoffice-desktopeditors
 test "$("$wrapped/$launcher" "file with spaces.docx")" = $'1\nfile with spaces.docx'
