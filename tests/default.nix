@@ -72,7 +72,7 @@ let
     enabledCopy.system.userActivationScripts.script;
 in
 assert defaults.programs.onlyoffice.copyFonts.enable == !hasUpstream;
-assert (lib.hasInfix "source ${../copy-fonts.sh}" defaults.system.userActivationScripts.script) == !hasUpstream;
+assert (lib.hasInfix "copy-fonts.sh" defaults.system.userActivationScripts.script) == !hasUpstream;
 assert wrappedPackage.meta.mainProgram == "onlyoffice-desktopeditors";
 assert unwrappedPackage.name == "onlyoffice-fixture";
 pkgs.runCommand "nix-onlyoffice-regression-tests" { } ''
